@@ -1,0 +1,2186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Unified Portfolio &amp; YieldRank Deposit Tracker</title>
+<link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="./fontawesome.min.css">
+  <script defer src="./jspdf.umd.min.js"></script>
+  <script defer src="./jspdf.plugin.autotable.min.js"></script>
+<style>
+  body {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #f1f5f9;
+    color: #0f172a;
+    margin: 0;
+  }
+  .hero-banner {
+    background: linear-gradient(125deg, #064e3b 0%, #0f766e 40%, #1e1b4b 78%, #312e81 100%);
+  }
+  input[type="color"] {
+    -webkit-appearance: none;
+    border: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    cursor: pointer;
+    padding: 0;
+    background: transparent;
+  }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type="color"]::-webkit-color-swatch {
+    border: 2px solid #cbd5e1;
+    border-radius: 8px;
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(6px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .pop-in { animation: popIn 0.18s ease-out forwards; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Top Header & Live Summary -->
+  <header class="hero-banner text-white pt-5 pb-7 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div class="max-w-7xl mx-auto relative z-10 space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-300 to-amber-300 text-emerald-950 font-black text-xl flex items-center justify-center shadow-lg">
+            ₦
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">
+              Portfolio &amp; YieldRank Deposit Tracker
+            </h1>
+            <p class="text-xs text-emerald-100/90 font-medium">
+              Separate holdings &amp; deposit totals, ranked rate-based deposits, target completion &amp; manual wipe-replace Firestore sync
+            </p>
+          </div>
+        </div>
+
+        <!-- Direct Firestore Status & Currency -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="cloudStatusBadge"
+               class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/15 border border-white/25 text-white backdrop-blur-xs cursor-help"
+               title="Manual wipe-replace Firestore sync for portfolio_yieldrank/shared_tracker_v1">
+            <span id="cloudDot" class="w-2 h-2 rounded-full bg-amber-300"></span>
+            <span id="cloudStatusText">Manual mode · unverified</span>
+          </div>
+          <button id="reconnectBtn" type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 border border-white/25 text-white transition cursor-pointer">
+            <i class="fa-solid fa-rotate-right"></i>
+            <span>Init Client</span>
+          </button>
+          <select id="currencySelect" aria-label="Display currency"
+                  class="bg-white/15 hover:bg-white/25 text-white text-xs font-bold rounded-xl px-3 py-2 border border-white/25 focus:outline-none focus:ring-2 focus:ring-emerald-300 cursor-pointer">
+            <option value="NGN" class="text-slate-900" selected>₦ NGN</option>
+            <option value="USD" class="text-slate-900">$ USD</option>
+            <option value="GBP" class="text-slate-900">£ GBP</option>
+            <option value="EUR" class="text-slate-900">€ EUR</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Independent Ledger KPIs -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-2xl p-3.5 sm:p-4 bg-emerald-950/50 border border-white/15 backdrop-blur-xs min-w-0">
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-emerald-200">Holdings Total</span>
+          <strong id="kpiHoldingsTotal" class="block text-base sm:text-xl lg:text-2xl font-black text-white mt-1 break-words leading-tight">₦0.00</strong>
+          <span id="kpiHoldingsCount" class="block text-[11px] text-emerald-100/75 mt-1">0 entries</span>
+        </div>
+        <div class="rounded-2xl p-3.5 sm:p-4 bg-indigo-950/50 border border-white/15 backdrop-blur-xs min-w-0">
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-indigo-200">Total Deposited</span>
+          <strong id="kpiDepositsTotal" class="block text-base sm:text-xl lg:text-2xl font-black text-white mt-1 break-words leading-tight">₦0.00</strong>
+          <span id="kpiDepositsCount" class="block text-[11px] text-indigo-100/75 mt-1">0 platforms</span>
+        </div>
+        <div class="rounded-2xl p-3.5 sm:p-4 bg-teal-950/50 border border-white/15 backdrop-blur-xs min-w-0">
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-teal-200">Weighted Rate</span>
+          <strong id="kpiWeightedRate" class="block text-lg sm:text-xl lg:text-2xl font-black text-emerald-300 mt-1 leading-tight">0.00%</strong>
+          <span id="kpiTopRate" class="block text-[11px] text-teal-100/75 mt-1 break-words">Top: —</span>
+        </div>
+        <div class="rounded-2xl p-3.5 sm:p-4 bg-amber-950/50 border border-white/15 backdrop-blur-xs min-w-0">
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-amber-200">Completed Targets</span>
+          <strong id="kpiCompletedCount" class="block text-lg sm:text-xl lg:text-2xl font-black text-amber-200 mt-1 leading-tight">0</strong>
+          <span id="kpiActiveCount" class="block text-[11px] text-amber-100/75 mt-1">0 active</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Operations Toolbar: Manual Wipe-Replace Firestore Sync, JSON Import/Export, Color PDF -->
+    <section class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">
+            <i class="fa-solid fa-cloud text-indigo-500 mr-1"></i>Manual Sync (Wipe &amp; Replace):
+          </span>
+          <button id="pushCloudBtn" type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition cursor-pointer">
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+            <span>Wipe &amp; Push</span>
+          </button>
+          <button id="pullCloudBtn" type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs border border-slate-200 transition cursor-pointer">
+            <i class="fa-solid fa-cloud-arrow-down"></i>
+            <span>Wipe &amp; Pull</span>
+          </button>
+          <button id="toggleLogBtn" type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-xs border border-amber-200 transition cursor-pointer">
+            <i class="fa-solid fa-terminal"></i>
+            <span>Toggle Log</span>
+          </button>
+          <span class="text-[11px] font-mono bg-slate-100 text-slate-600 px-2.5 py-1.5 rounded-lg border border-slate-200">
+            portfolio_yieldrank/shared_tracker_v1
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-100">
+          <button id="exportJsonBtn" type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition cursor-pointer">
+            <i class="fa-solid fa-file-code text-amber-500"></i>
+            <span>Export JSON</span>
+          </button>
+          <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition cursor-pointer">
+            <i class="fa-solid fa-file-import text-sky-500"></i>
+            <span>Import JSON</span>
+            <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden">
+          </label>
+          <div class="h-5 w-px bg-slate-200 hidden sm:block mx-0.5"></div>
+          <div class="inline-flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+            <label for="pdfColorInput" class="text-xs font-semibold text-slate-600 cursor-pointer flex items-center gap-1">
+              <i class="fa-solid fa-palette text-rose-500"></i>
+              <span>PDF Theme:</span>
+            </label>
+            <input id="pdfColorInput" type="color" value="#4f46e5" title="Choose PDF report accent color">
+            <button id="exportPdfBtn" type="button"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition cursor-pointer">
+              <i class="fa-solid fa-file-pdf"></i>
+              <span>Export PDF</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- On-Screen Exact Error & Cloud Verification Log -->
+      <div id="cloudLogPanel" class="rounded-xl border border-slate-200 bg-slate-950 text-slate-100 p-3">
+        <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-800">
+          <div class="flex items-center gap-2 text-xs font-bold text-amber-300">
+            <i class="fa-solid fa-bug"></i>
+            <span>On-Screen Firestore &amp; Error Diagnostics</span>
+          </div>
+          <button id="clearLogBtn" type="button"
+                  class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-300 cursor-pointer">
+            Clear Log
+          </button>
+        </div>
+        <div id="cloudErrorBanner" class="hidden mb-2 px-3 py-2 rounded-lg bg-rose-950/90 border border-rose-500/60 text-rose-200 text-xs font-mono break-all"></div>
+        <div id="cloudLogEntries" class="space-y-1 max-h-40 overflow-y-auto text-[11px] font-mono leading-relaxed text-slate-300">
+          <div>[boot] Manual wipe-replace mode ready.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section Navigation Tabs + Quick Add Buttons -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="inline-flex bg-white p-1 rounded-2xl border border-slate-200 shadow-2xs self-start flex-wrap">
+        <button id="tabAll" type="button" data-tab="all"
+                class="nav-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white transition cursor-pointer">
+          All Overview
+        </button>
+        <button id="tabHoldings" type="button" data-tab="holdings"
+                class="nav-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+          Portfolio Holdings
+        </button>
+        <button id="tabDeposits" type="button" data-tab="deposits"
+                class="nav-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+          YieldRank Deposits
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="openAddHoldingBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer">
+          <i class="fa-solid fa-plus"></i>
+          <span>Add Holding</span>
+        </button>
+        <button id="openAddPlatformBtn" type="button"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer">
+          <i class="fa-solid fa-plus"></i>
+          <span>Add Deposit Platform</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===================================================== -->
+    <!-- PART A: INVESTMENT PORTFOLIO HOLDINGS & HISTORY       -->
+    <!-- ===================================================== -->
+    <div id="viewHoldingsSection" class="space-y-6">
+      <!-- Asset Allocation Bar -->
+      <section id="allocationPanel" class="hidden bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
+        <div class="flex items-center justify-between gap-2 flex-wrap mb-2.5">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+            Holdings Allocation by Category
+          </span>
+          <span id="allocationSummary" class="text-xs font-semibold text-slate-500">0 categories</span>
+        </div>
+        <div id="allocationBar" class="h-3.5 w-full bg-slate-100 rounded-full overflow-hidden flex gap-0.5"></div>
+        <div id="allocationLegend" class="flex flex-wrap gap-x-4 gap-y-2 mt-3"></div>
+      </section>
+
+      <!-- Add / Edit Holding Form Drawer -->
+      <section id="holdingFormPanel" class="hidden bg-white rounded-2xl p-5 sm:p-6 border border-emerald-200 shadow-sm pop-in">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 id="holdingFormTitle" class="text-base sm:text-lg font-extrabold text-slate-900">Add Portfolio Holding</h2>
+            <p class="text-xs text-slate-500">Amounts format automatically with commas as you type. Matching institution + account name updates in place.</p>
+          </div>
+          <button id="closeHoldingFormBtn" type="button" class="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center cursor-pointer">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <form id="holdingForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <input type="hidden" id="editingHoldingId">
+          <div>
+            <label for="holdingInstitution" class="block text-xs font-bold text-slate-700 mb-1">Institution / Platform *</label>
+            <input id="holdingInstitution" type="text" required placeholder="e.g. FirstBank, Cowrywise, Afrinvest"
+                   class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div>
+            <label for="holdingName" class="block text-xs font-bold text-slate-700 mb-1">Account / Investment Name</label>
+            <input id="holdingName" type="text" placeholder="e.g. Savings, Treasury Bills, Dollar MMF"
+                   class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div>
+            <label for="holdingCategory" class="block text-xs font-bold text-slate-700 mb-1">Category</label>
+            <select id="holdingCategory"
+                    class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option>Cash savings</option>
+              <option>Fixed deposit</option>
+              <option>Treasury Bills</option>
+              <option>FGN Savings Bond</option>
+              <option>FGN Bond</option>
+              <option>Money Market Fund</option>
+              <option>Equity / stock</option>
+              <option>Real estate</option>
+              <option>Business</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label for="holdingAmountInput" class="block text-xs font-bold text-slate-700 mb-1">Current Value * (Comma-Formatted)</label>
+            <input id="holdingAmountInput" type="text" inputmode="decimal" autocomplete="off" required placeholder="e.g. 1,500,000.00"
+                   class="comma-input w-full px-3.5 py-2.5 text-sm font-semibold border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div class="sm:col-span-2 lg:col-span-4">
+            <label for="holdingNotes" class="block text-xs font-bold text-slate-700 mb-1">Notes (Optional)</label>
+            <input id="holdingNotes" type="text" placeholder="Tenor, maturity date, or reference notes"
+                   class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div class="sm:col-span-2 lg:col-span-4 flex items-center gap-2 pt-1">
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+              Save Holding
+            </button>
+            <button id="cancelHoldingFormBtn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition cursor-pointer">
+              Cancel
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Holdings Cards Grid -->
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Portfolio Holdings</h2>
+            <p class="text-xs text-slate-500">
+              Amounts are locked by default. Double-click a balance or click <b>Edit amount</b> to unlock with live comma formatting.
+            </p>
+          </div>
+          <span id="holdingsBadgeCount" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 self-start sm:self-auto">
+            0 Holdings
+          </span>
+        </div>
+
+        <div id="holdingsCardsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        <div id="holdingsEmptyState" class="hidden py-10 text-center text-xs sm:text-sm text-slate-500">
+          No portfolio holdings recorded yet. Click <b>Add Holding</b> above to add your first account or investment.
+        </div>
+      </section>
+
+      <!-- Portfolio Transaction History -->
+      <section class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs">
+        <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Holdings Transaction History</h2>
+            <p class="text-xs text-slate-500">Dated log of additions, balance edits, detail updates, and deletions.</p>
+          </div>
+          <button id="clearHistoryBtn" type="button"
+                  class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition cursor-pointer">
+            Clear History
+          </button>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse min-w-[580px]">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-4">Date &amp; Time</th>
+                <th class="py-3 px-4">Holding</th>
+                <th class="py-3 px-4">Activity</th>
+                <th class="py-3 px-4">Previous</th>
+                <th class="py-3 px-4">New Value</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+          </table>
+          <div id="historyEmptyState" class="py-8 text-center text-xs text-slate-400">
+            No holding transactions recorded yet.
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===================================================== -->
+    <!-- PART B: YIELDRANK DEPOSIT PLATFORMS & COMPLETED TABLE -->
+    <!-- ===================================================== -->
+    <div id="viewDepositsSection" class="space-y-6">
+      <!-- Active Ranked Deposit Platforms -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="p-5 sm:px-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Active Deposit Platforms (Ranked by Annual Rate)</h2>
+              <span id="activePlatformsBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">0</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Sorted highest to lowest annual rate (%). Reaching 100% of target automatically moves the platform to Completed below.
+            </p>
+          </div>
+          <div class="relative w-full sm:w-64">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input id="platformSearchInput" type="text" placeholder="Search platform..."
+                   class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[660px]">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-3.5 pl-6 pr-3 w-16">Rank</th>
+                <th class="py-3.5 px-4">Platform</th>
+                <th class="py-3.5 px-4">Annual Rate</th>
+                <th class="py-3.5 px-4 min-w-[230px]">Deposited / Target Progress</th>
+                <th class="py-3.5 pl-4 pr-6 text-right">Top-up / Edit / Delete</th>
+              </tr>
+            </thead>
+            <tbody id="activePlatformsBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <div id="activePlatformsEmpty" class="hidden py-10 px-4 text-center">
+          <p class="text-xs sm:text-sm text-slate-500">No active deposit platforms match your filter.</p>
+        </div>
+      </section>
+
+      <!-- Completed Deposit Platforms Table -->
+      <section class="bg-white rounded-2xl border border-emerald-200 shadow-xs overflow-hidden">
+        <div class="p-5 sm:px-6 border-b border-emerald-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-50/50">
+          <div>
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-trophy text-emerald-600"></i>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Completed Deposit Platforms</h2>
+              <span id="completedPlatformsBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">0</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Platforms where deposited amount reached or exceeded the target amount.
+            </p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-100/80 px-3 py-1.5 rounded-xl self-start sm:self-auto">
+            <i class="fa-solid fa-circle-check"></i> Auto-Retained Ledger
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[620px]">
+            <thead>
+              <tr class="bg-emerald-50/40 border-b border-emerald-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="py-3.5 pl-6 pr-3 w-16">S/N</th>
+                <th class="py-3.5 px-4">Platform</th>
+                <th class="py-3.5 px-4">Annual Rate</th>
+                <th class="py-3.5 px-4">Deposited (Completed)</th>
+                <th class="py-3.5 px-4">Completed Date</th>
+                <th class="py-3.5 pl-4 pr-6 text-right">Edit / Delete</th>
+              </tr>
+            </thead>
+            <tbody id="completedPlatformsBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+
+        <div id="completedPlatformsEmpty" class="hidden py-9 px-4 text-center text-xs text-slate-400">
+          No completed platforms yet. When a deposit reaches 100% of its target, it automatically appears here.
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white py-4 px-4 sm:px-6 lg:px-8 mt-6">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span id="storageFooterText">Mirrored locally (localStorage + IndexedDB) · manual cloud wipe-replace</span>
+      <span id="lastSyncTimeText">Manual mode</span>
+    </div>
+  </footer>
+
+  <!-- ADD / EDIT DEPOSIT PLATFORM MODAL -->
+  <div id="platformModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden pop-in">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <h3 id="platformModalTitle" class="text-base font-extrabold text-slate-900">Add Deposit Platform</h3>
+        <button id="closePlatformModalBtn" type="button" class="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 flex items-center justify-center cursor-pointer">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <form id="platformForm" class="p-6 space-y-4">
+        <input type="hidden" id="platformId">
+        <div>
+          <label for="platformName" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Platform Name *</label>
+          <input id="platformName" type="text" required placeholder="e.g. Opay, Union Bank, Stanbic Bank"
+                 class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label for="platformAnnualRate" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Annual Rate (%) *</label>
+            <input id="platformAnnualRate" type="number" step="0.01" min="0" max="500" required placeholder="e.g. 18.5"
+                   class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label for="platformColor" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Color</label>
+            <div class="flex items-center gap-2 h-[42px] px-2.5 border border-slate-300 rounded-xl bg-slate-50">
+              <input id="platformColor" type="color" value="#4f46e5">
+              <span class="text-[11px] font-medium text-slate-500">Tag</span>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="platformDepositedInput" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Amount Deposited * (Commas)</label>
+            <input id="platformDepositedInput" type="text" inputmode="decimal" autocomplete="off" required placeholder="e.g. 250,000"
+                   class="comma-input w-full px-3.5 py-2.5 text-sm font-semibold border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label for="platformTargetInput" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Target Amount * (Commas)</label>
+            <input id="platformTargetInput" type="text" inputmode="decimal" autocomplete="off" required placeholder="e.g. 500,000"
+                   class="comma-input w-full px-3.5 py-2.5 text-sm font-semibold border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="cancelPlatformModalBtn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">
+            Save Platform
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOP-UP DEPOSIT MODAL -->
+  <div id="topupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full border border-slate-200 shadow-2xl overflow-hidden pop-in">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-emerald-50/70">
+        <h3 class="text-base font-extrabold text-slate-900">Add Deposit Top-Up</h3>
+        <button id="closeTopupModalBtn" type="button" class="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 flex items-center justify-center cursor-pointer">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <form id="topupForm" class="p-6 space-y-4">
+        <input type="hidden" id="topupPlatformId">
+        <div>
+          <p id="topupPlatformName" class="text-sm font-bold text-slate-900"></p>
+          <p id="topupRemainingText" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <div>
+          <label for="topupAmountInput" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Top-Up Amount * (Commas)</label>
+          <input id="topupAmountInput" type="text" inputmode="decimal" autocomplete="off" required placeholder="e.g. 50,000"
+                 class="comma-input w-full px-3.5 py-2.5 text-sm font-semibold border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <button id="fillRemainingBtn" type="button"
+                class="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg border border-emerald-200 transition cursor-pointer">
+          Fill Exact Remaining Target
+        </button>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="cancelTopupModalBtn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
+            Confirm Top-Up
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CUSTOM CONFIRMATION / DIALOG MODAL (No browser alert/confirm/prompt) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full border border-slate-200 shadow-2xl p-6 pop-in">
+      <h3 id="confirmModalTitle" class="text-base font-extrabold text-slate-900">Confirm</h3>
+      <p id="confirmModalMessage" class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed"></p>
+      <div class="mt-6 flex items-center justify-end gap-2">
+        <button id="confirmCancelBtn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">
+          Cancel
+        </button>
+        <button id="confirmOkBtn" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script type="module">
+
+  // =========================================================================
+  // 1. CONFIGURATION & CONSTANTS (Manual Wipe-Replace Firestore — Rule 13)
+  // =========================================================================
+  const FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyBRebTyrWVO4FWB1gxrdQfsn22JdIeFu_k',
+    authDomain: 'water-ledger-aa1c9.firebaseapp.com',
+    projectId: 'water-ledger-aa1c9',
+    storageBucket: 'water-ledger-aa1c9.firebasestorage.app',
+    messagingSenderId: '879607156433',
+    appId: '1:879607156433:web:9537035d13497eda0f3ff0',
+    measurementId: 'G-EKCF0CVRYK'
+  };
+
+  const STORAGE_KEY = 'unifiedPortfolioYieldRank_v1';
+  const DB_NAME = 'unifiedPortfolioYieldRankDB';
+  const DB_STORE = 'trackerStore';
+  const DB_KEY = 'sharedState';
+  const TRACKER_COLLECTION = 'portfolio_yieldrank';
+  const SHARED_DOC_ID = 'shared_tracker_v1';
+
+  const CURRENCY_SYMBOLS = { NGN: '₦', USD: '$', GBP: '£', EUR: '€' };
+
+  const CATEGORY_STYLES = {
+    'Cash savings':      { color: '#059669', bg: '#d1fae5' },
+    'Fixed deposit':     { color: '#0284c7', bg: '#e0f2fe' },
+    'Treasury Bills':    { color: '#4f46e5', bg: '#e0e7ff' },
+    'FGN Savings Bond':  { color: '#7c3aed', bg: '#ede9fe' },
+    'FGN Bond':          { color: '#9333ea', bg: '#f3e8ff' },
+    'Money Market Fund': { color: '#0d9488', bg: '#ccfbf1' },
+    'Equity / stock':    { color: '#e11d48', bg: '#ffe4e6' },
+    'Real estate':       { color: '#d97706', bg: '#fef3c7' },
+    'Business':          { color: '#ea580c', bg: '#ffedd5' },
+    'Other':             { color: '#475569', bg: '#f1f5f9' }
+  };
+
+  const DEFAULT_PLATFORMS = [
+    {
+      id: 'plat-opay-1',
+      name: 'Opay (OWealth / Fixed)',
+      annualRate: 18.0,
+      amountDeposited: 350000,
+      targetAmount: 500000,
+      color: '#10b981',
+      completed: false,
+      completedAt: null,
+      updatedAt: new Date().toISOString()
+    },
+    {
+      id: 'plat-stanbic-2',
+      name: 'Stanbic IBTC (Money Market)',
+      annualRate: 15.25,
+      amountDeposited: 600000,
+      targetAmount: 1000000,
+      color: '#2563eb',
+      completed: false,
+      completedAt: null,
+      updatedAt: new Date().toISOString()
+    },
+    {
+      id: 'plat-piggy-3',
+      name: 'PiggyVest SafeLock',
+      annualRate: 17.5,
+      amountDeposited: 500000,
+      targetAmount: 500000,
+      color: '#4f46e5',
+      completed: true,
+      completedAt: new Date(Date.now() - 86400000 * 3).toISOString(),
+      updatedAt: new Date().toISOString()
+    }
+  ];
+
+  // =========================================================================
+  // 2. APPLICATION STATE & MANUAL WIPE-REPLACE FIRESTORE VARIABLES
+  // =========================================================================
+  let state = {
+    currency: 'NGN',
+    pdfColor: '#4f46e5',
+    activeTab: 'all',
+    holdings: [],
+    history: [],
+    platforms: [...DEFAULT_PLATFORMS],
+    updatedAt: null
+  };
+
+  let db = null;
+  let cloudDocRef = null;
+  let serverVerified = false;
+  let lastCloudError = '';
+  let pendingConfirmCallback = null;
+
+  const $ = (id) => document.getElementById(id);
+  const nowIso = () => new Date().toISOString();
+  const makeId = (prefix) => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+  function esc(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  }
+
+  function appendDiagLog(stage, detail, isError = false) {
+    const entriesEl = $('cloudLogEntries');
+    const bannerEl = $('cloudErrorBanner');
+    if (entriesEl) {
+      if (entriesEl.children.length === 1 && entriesEl.textContent.includes('Manual wipe-replace mode ready')) {
+        entriesEl.innerHTML = '';
+      }
+      const line = document.createElement('div');
+      const stamp = new Date().toLocaleTimeString();
+      line.className = isError ? 'text-rose-300 font-semibold' : 'text-slate-300';
+      line.textContent = `[${stamp}] [${stage}] ${detail}`;
+      entriesEl.prepend(line);
+      while (entriesEl.children.length > 60) {
+        entriesEl.removeChild(entriesEl.lastChild);
+      }
+    }
+    if (isError && bannerEl) {
+      bannerEl.classList.remove('hidden');
+      bannerEl.textContent = `ERROR [${stage}]: ${detail}`;
+    }
+  }
+
+  function clearErrorBanner() {
+    const bannerEl = $('cloudErrorBanner');
+    if (bannerEl) {
+      bannerEl.classList.add('hidden');
+      bannerEl.textContent = '';
+    }
+  }
+
+  window.addEventListener('error', (ev) => {
+    const msg = `${ev.message || 'Script error'} (${ev.filename || 'inline'}:${ev.lineno || 0})`;
+    lastCloudError = msg;
+    serverVerified = false;
+    setCloudBadge(`Error: ${ev.message || 'Script error'}`, 'error', msg);
+    appendDiagLog('window.error', msg, true);
+  });
+
+  window.addEventListener('unhandledrejection', (ev) => {
+    const reason = ev.reason;
+    const msg = `${reason?.code ? reason.code + ': ' : ''}${reason?.message || String(reason)}`;
+    lastCloudError = msg;
+    serverVerified = false;
+    setCloudBadge(`Error: ${reason?.code || 'promise-rejected'}`, 'error', msg);
+    appendDiagLog('unhandledrejection', msg, true);
+  });
+
+  // =========================================================================
+  // 3. LIVE COMMA-FORMATTED NUMERIC INPUTS & PARSING
+  // =========================================================================
+  function formatCommaString(raw) {
+    if (raw == null) return '';
+    let cleaned = String(raw).replace(/[^0-9.]/g, '');
+    if (!cleaned) return '';
+    const parts = cleaned.split('.');
+    let intPart = parts[0];
+    if (intPart.length > 1) {
+      intPart = intPart.replace(/^0+/, '') || '0';
+    }
+    const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    if (parts.length > 1) {
+      return `${formattedInt}.${parts.slice(1).join('').slice(0, 2)}`;
+    }
+    return formattedInt;
+  }
+
+  function parseNumberInput(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+    const cleaned = String(val ?? '').replace(/[₦$£€,\s]/g, '').trim();
+    if (!cleaned || cleaned === '.') return NaN;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function attachLiveCommaInput(inputEl) {
+    if (!inputEl || inputEl.dataset.commaBound === '1') return;
+    inputEl.dataset.commaBound = '1';
+    inputEl.addEventListener('input', () => {
+      const oldVal = inputEl.value;
+      const caret = inputEl.selectionStart || 0;
+      const sigBefore = oldVal.slice(0, caret).replace(/[^0-9.]/g, '').length;
+      const formatted = formatCommaString(oldVal);
+      inputEl.value = formatted;
+
+      let pos = 0;
+      let seen = 0;
+      while (pos < formatted.length && seen < sigBefore) {
+        if (/[0-9.]/.test(formatted[pos])) seen++;
+        pos++;
+      }
+      try {
+        inputEl.setSelectionRange(pos, pos);
+      } catch (_) {}
+    });
+  }
+
+  document.querySelectorAll('.comma-input').forEach(attachLiveCommaInput);
+
+  function formatMoney(amount) {
+    const sym = CURRENCY_SYMBOLS[state.currency] || '₦';
+    const num = Number(amount) || 0;
+    return `${sym}${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function formatPdfMoney(amount) {
+    const code = state.currency || 'NGN';
+    const num = Number(amount) || 0;
+    return `${code} ${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function formatDateTime(iso) {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  function formatDateOnly(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  // =========================================================================
+  // 4. SANITIZATION, DEDUPLICATION & COMPLETION RULES
+  // =========================================================================
+  function sanitizeHoldings(list) {
+    if (!Array.isArray(list)) return [];
+    const map = new Map();
+    list.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const id = String(item.id || '').trim() || `holding_${idx}`;
+      const amt = parseNumberInput(item.amount);
+      const cleanItem = {
+        id,
+        institution: String(item.institution || 'Institution').trim(),
+        name: String(item.name || '').trim(),
+        category: String(item.category || 'Other').trim(),
+        amount: Number.isFinite(amt) && amt >= 0 ? amt : 0,
+        notes: String(item.notes || '').trim(),
+        updatedAt: item.updatedAt || nowIso()
+      };
+      const prev = map.get(id);
+      if (!prev || (Date.parse(cleanItem.updatedAt) || 0) >= (Date.parse(prev.updatedAt) || 0)) {
+        map.set(id, cleanItem);
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function sanitizeHistory(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    list.forEach((tx) => {
+      if (!tx || typeof tx !== 'object') return;
+      const entry = {
+        id: String(tx.id || makeId('tx')),
+        date: tx.date || nowIso(),
+        label: String(tx.label || 'Holding').trim(),
+        activity: String(tx.activity || 'Updated').trim(),
+        prevValue: tx.prevValue == null ? null : parseNumberInput(tx.prevValue),
+        newValue: tx.newValue == null ? null : parseNumberInput(tx.newValue)
+      };
+      const key = `${entry.id}|${entry.date}|${entry.label}|${entry.activity}|${entry.newValue}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(entry);
+      }
+    });
+    return out;
+  }
+
+  function sanitizePlatforms(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map((p, idx) => {
+      const dep = parseNumberInput(p.amountDeposited);
+      const tgt = parseNumberInput(p.targetAmount);
+      const rate = Number(p.annualRate);
+      return {
+        id: String(p.id || `plat_${idx}_${Date.now()}`),
+        name: String(p.name || `Platform ${idx + 1}`).trim(),
+        annualRate: Number.isFinite(rate) && rate >= 0 ? rate : 0,
+        amountDeposited: Number.isFinite(dep) && dep >= 0 ? dep : 0,
+        targetAmount: Number.isFinite(tgt) && tgt > 0 ? tgt : Math.max(1000, Number.isFinite(dep) && dep > 0 ? dep : 1000),
+        color: /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '#4f46e5',
+        completed: Boolean(p.completed),
+        completedAt: p.completedAt || null,
+        updatedAt: p.updatedAt || nowIso()
+      };
+    });
+  }
+
+  function normalizeState(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const src = (raw.data && typeof raw.data === 'object') ? raw.data : raw;
+    return {
+      currency: CURRENCY_SYMBOLS[src.currency] ? src.currency : 'NGN',
+      pdfColor: /^#[0-9a-f]{6}$/i.test(src.pdfColor || '') ? src.pdfColor : '#4f46e5',
+      activeTab: ['all', 'holdings', 'deposits'].includes(src.activeTab) ? src.activeTab : 'all',
+      holdings: sanitizeHoldings(src.holdings),
+      history: sanitizeHistory(src.history),
+      platforms: Array.isArray(src.platforms) ? sanitizePlatforms(src.platforms) : [],
+      updatedAt: src.updatedAt || raw.exportedAt || null
+    };
+  }
+
+  function enforceCompletionRules(notify = true) {
+    const newlyCompleted = [];
+    state.platforms.forEach((p) => {
+      const dep = Number(p.amountDeposited) || 0;
+      const tgt = Number(p.targetAmount) || 0;
+      if (tgt > 0 && dep >= tgt) {
+        if (!p.completed) {
+          p.completed = true;
+          p.completedAt = nowIso();
+          newlyCompleted.push(p.name);
+        }
+      } else {
+        p.completed = false;
+        p.completedAt = null;
+      }
+    });
+    if (notify && newlyCompleted.length > 0) {
+      showToast(`Target reached! "${newlyCompleted.join(', ')}" moved to Completed Platforms.`, 'success');
+    }
+  }
+
+  function logHoldingActivity(holding, activity, prevValue, newValue) {
+    const label = holding.institution + (holding.name ? ` — ${holding.name}` : '');
+    state.history.unshift({
+      id: makeId('tx'),
+      date: nowIso(),
+      label,
+      activity,
+      prevValue,
+      newValue
+    });
+  }
+
+  // =========================================================================
+  // 5. DUAL LOCAL BACKUP (localStorage + IndexedDB) & MANUAL WIPE-REPLACE CLOUD
+  // =========================================================================
+  function openIdb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = (e) => {
+        const database = e.target.result;
+        if (!database.objectStoreNames.contains(DB_STORE)) {
+          database.createObjectStore(DB_STORE);
+        }
+      };
+      req.onsuccess = (e) => resolve(e.target.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function writeIdb(snapshot) {
+    const database = await openIdb();
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(snapshot, DB_KEY);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function readIdb() {
+    const database = await openIdb();
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).get(DB_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function persistLocalOnly() {
+    state.holdings = sanitizeHoldings(state.holdings);
+    state.history = sanitizeHistory(state.history);
+    state.platforms = sanitizePlatforms(state.platforms);
+    state.updatedAt = nowIso();
+
+    const snapshot = JSON.parse(JSON.stringify(state));
+    let lsOk = false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      lsOk = true;
+    } catch (_) {
+      lsOk = false;
+    }
+
+    writeIdb(snapshot)
+      .then(() => {
+        $('storageFooterText').textContent = lsOk
+          ? 'Saved in localStorage + IndexedDB · manual sync only'
+          : 'Saved in IndexedDB · manual sync only';
+      })
+      .catch(() => {
+        $('storageFooterText').textContent = lsOk
+          ? 'Saved in localStorage · manual sync only'
+          : 'Memory only — export JSON backup regularly';
+      });
+  }
+
+  function wipePreviousData(keepCurrency = 'NGN', keepPdfColor = '#4f46e5', keepTab = 'all') {
+    state.currency = CURRENCY_SYMBOLS[keepCurrency] ? keepCurrency : 'NGN';
+    state.pdfColor = /^#[0-9a-f]{6}$/i.test(keepPdfColor || '') ? keepPdfColor : '#4f46e5';
+    state.activeTab = ['all', 'holdings', 'deposits'].includes(keepTab) ? keepTab : 'all';
+    state.holdings = [];
+    state.history = [];
+    state.platforms = [];
+    state.updatedAt = null;
+  }
+
+  async function loadInitialLocalState() {
+    let lsNorm = null;
+    try {
+      const rawLs = localStorage.getItem(STORAGE_KEY);
+      if (rawLs) lsNorm = normalizeState(JSON.parse(rawLs));
+    } catch (_) {
+      lsNorm = null;
+    }
+
+    let idbNorm = null;
+    try {
+      const rawIdb = await readIdb();
+      if (rawIdb) idbNorm = normalizeState(rawIdb);
+    } catch (_) {
+      idbNorm = null;
+    }
+
+    const candidates = [lsNorm, idbNorm].filter(Boolean);
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+      state = { ...state, ...candidates[0] };
+    }
+    enforceCompletionRules(false);
+  }
+
+  function setCloudBadge(text, mode = 'info', tooltip = '') {
+    const textEl = $('cloudStatusText');
+    const dotEl = $('cloudDot');
+    const badgeEl = $('cloudStatusBadge');
+    textEl.textContent = text;
+    if (tooltip) badgeEl.title = tooltip;
+
+    dotEl.className = 'w-2 h-2 rounded-full ';
+    if (mode === 'ok') {
+      dotEl.className += 'bg-emerald-300';
+      badgeEl.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/25 border border-emerald-300/40 text-emerald-50 cursor-help';
+    } else if (mode === 'error') {
+      dotEl.className += 'bg-rose-400';
+      badgeEl.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-950/80 border border-rose-300/60 text-rose-100 cursor-help';
+    } else {
+      dotEl.className += 'bg-amber-300';
+      badgeEl.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/20 border border-amber-300/40 text-amber-100 cursor-help';
+    }
+  }
+
+  function reportCloudError(stage, err) {
+    console.error(`[${stage}]`, err);
+    serverVerified = false;
+    const code = err?.code || err?.name || 'unknown-error';
+    const message = err?.message || String(err);
+    const fullDetail = `${code}: ${message}`;
+    lastCloudError = `${stage} failed (${code})`;
+    setCloudBadge(`Cloud error: ${code}`, 'error', `${stage} — ${fullDetail}`);
+    appendDiagLog(stage, fullDetail, true);
+  }
+
+  function markServerVerified(statusText) {
+    serverVerified = true;
+    lastCloudError = '';
+    clearErrorBanner();
+    setCloudBadge(statusText, 'ok', 'Verified directly against Firestore server (fromCache=false, hasPendingWrites=false)');
+  }
+
+  function buildReplacementPayload() {
+    return {
+      currency: state.currency,
+      pdfColor: state.pdfColor,
+      holdings: sanitizeHoldings(state.holdings),
+      history: sanitizeHistory(state.history),
+      platforms: sanitizePlatforms(state.platforms),
+      updatedAt: state.updatedAt
+    };
+  }
+
+  async function ensureFirestoreClient() {
+    if (!db) {
+      const { initializeApp, getFirestore, doc } = await import('./firebase.bundle.js');
+      const app = initializeApp(FIREBASE_CONFIG);
+      db = getFirestore(app);
+      cloudDocRef = doc(db, TRACKER_COLLECTION, SHARED_DOC_ID);
+      appendDiagLog('init', `Initialized Firestore project=${FIREBASE_CONFIG.projectId}, path=${TRACKER_COLLECTION}/${SHARED_DOC_ID} (manual wipe-replace mode)`);
+    }
+  }
+
+  async function wipeAndPushToFirestore() {
+    try {
+      await ensureFirestoreClient();
+      const { setDoc, getDocFromServer } = await import('./firebase.bundle.js');
+      serverVerified = false;
+      setCloudBadge('Wiping & replacing server doc...', 'warn', 'Writing complete replacement payload and verifying with getDocFromServer');
+
+      state.holdings = sanitizeHoldings(state.holdings);
+      state.history = sanitizeHistory(state.history);
+      state.platforms = sanitizePlatforms(state.platforms);
+      state.updatedAt = nowIso();
+      persistLocalOnly();
+
+      const replacementPayload = buildReplacementPayload();
+      await setDoc(cloudDocRef, replacementPayload);
+      appendDiagLog('wipeAndPush', `Wiped previous server doc and wrote fresh replacement (updatedAt=${replacementPayload.updatedAt}, holdings=${replacementPayload.holdings.length}, platforms=${replacementPayload.platforms.length})`);
+
+      const verifySnap = await getDocFromServer(cloudDocRef);
+      if (!verifySnap.exists()) {
+        throw new Error('Server read-back after wipe-and-push returned exists() === false.');
+      }
+      if (verifySnap.metadata.fromCache) {
+        throw new Error('Server read-back reported metadata.fromCache === true.');
+      }
+      const serverData = verifySnap.data();
+      if (serverData.updatedAt !== replacementPayload.updatedAt) {
+        throw new Error(`Server read-back mismatch: expected updatedAt=${replacementPayload.updatedAt}, got ${serverData.updatedAt}`);
+      }
+
+      const timeLabel = new Date().toLocaleTimeString();
+      markServerVerified(`Wiped & pushed · ${timeLabel}`);
+      $('lastSyncTimeText').textContent = `Wiped & pushed: ${timeLabel}`;
+      appendDiagLog('verifyServer', `Confirmed replacement on server (fromCache=${verifySnap.metadata.fromCache}, hasPendingWrites=${verifySnap.metadata.hasPendingWrites})`);
+      showToast('Wiped previous cloud data & verified new push on server.', 'success');
+    } catch (err) {
+      reportCloudError('wipeAndPush', err);
+      showToast(`Wipe & Push failed: ${err?.code || err?.message || err}`, 'error');
+    }
+  }
+
+  async function wipeAndPullFromFirestore() {
+    try {
+      await ensureFirestoreClient();
+      const { getDocFromServer } = await import('./firebase.bundle.js');
+      setCloudBadge('Wiping local & pulling server...', 'warn', 'Clearing previous local data and fetching server copy via getDocFromServer');
+
+      const snap = await getDocFromServer(cloudDocRef);
+      if (snap.metadata.fromCache) {
+        throw new Error('getDocFromServer returned metadata.fromCache === true (not a verified server read).');
+      }
+
+      const prevCurrency = state.currency;
+      const prevPdfColor = state.pdfColor;
+      const prevTab = state.activeTab;
+
+      wipePreviousData(prevCurrency, prevPdfColor, prevTab);
+      appendDiagLog('wipeLocal', 'Cleared previous local holdings, history, and platforms before applying server pull.');
+
+      if (!snap.exists()) {
+        serverVerified = false;
+        clearErrorBanner();
+        persistLocalOnly();
+        syncControlsFromState();
+        renderAll();
+        const timeLabel = new Date().toLocaleTimeString();
+        setCloudBadge(`Wiped local · server empty (${timeLabel})`, 'warn', `${TRACKER_COLLECTION}/${SHARED_DOC_ID} does not exist on server`);
+        $('lastSyncTimeText').textContent = `Wiped local (server empty): ${timeLabel}`;
+        appendDiagLog('wipeAndPull', `Previous local data wiped; server doc ${TRACKER_COLLECTION}/${SHARED_DOC_ID} is empty.`, false);
+        showToast('Wiped previous data; server document is currently empty.', 'warning');
+        return;
+      }
+
+      const norm = normalizeState(snap.data());
+      if (!norm) {
+        throw new Error('Server document data could not be normalized.');
+      }
+
+      state = {
+        ...state,
+        currency: norm.currency,
+        pdfColor: norm.pdfColor,
+        activeTab: prevTab,
+        holdings: norm.holdings,
+        history: norm.history,
+        platforms: norm.platforms,
+        updatedAt: norm.updatedAt || nowIso()
+      };
+      enforceCompletionRules(false);
+      persistLocalOnly();
+      syncControlsFromState();
+      renderAll();
+
+      const timeLabel = new Date().toLocaleTimeString();
+      markServerVerified(`Wiped & pulled · ${timeLabel}`);
+      $('lastSyncTimeText').textContent = `Wiped & pulled: ${timeLabel}`;
+      appendDiagLog('wipeAndPull', `Replaced with clean server data (fromCache=${snap.metadata.fromCache}, holdings=${state.holdings.length}, platforms=${state.platforms.length}, updatedAt=${state.updatedAt})`);
+      showToast('Wiped previous data & loaded clean server copy.', 'success');
+    } catch (err) {
+      reportCloudError('wipeAndPull', err);
+      showToast(`Wipe & Pull failed: ${err?.code || err?.message || err}`, 'error');
+    }
+  }
+
+  // =========================================================================
+  // 6. RANKING, KPIs & RENDERING
+  // =========================================================================
+  function getRankedActivePlatforms() {
+    const query = ($('platformSearchInput')?.value || '').trim().toLowerCase();
+    return state.platforms
+      .filter((p) => !p.completed)
+      .filter((p) => !query || p.name.toLowerCase().includes(query))
+      .sort((a, b) => (b.annualRate !== a.annualRate ? b.annualRate - a.annualRate : b.amountDeposited - a.amountDeposited));
+  }
+
+  function getCompletedPlatforms() {
+    return state.platforms
+      .filter((p) => p.completed)
+      .sort((a, b) => b.annualRate - a.annualRate);
+  }
+
+  function syncControlsFromState() {
+    $('currencySelect').value = state.currency;
+    $('pdfColorInput').value = state.pdfColor;
+    applyTabVisibility();
+  }
+
+  function applyTabVisibility() {
+    document.querySelectorAll('.nav-tab').forEach((btn) => {
+      const isActive = btn.dataset.tab === state.activeTab;
+      btn.className = isActive
+        ? 'nav-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white transition cursor-pointer'
+        : 'nav-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+    });
+    $('viewHoldingsSection').classList.toggle('hidden', state.activeTab === 'deposits');
+    $('viewDepositsSection').classList.toggle('hidden', state.activeTab === 'holdings');
+  }
+
+  function renderKPIs() {
+    const holdingsTotal = state.holdings.reduce((s, h) => s + (Number(h.amount) || 0), 0);
+    const depositsTotal = state.platforms.reduce((s, p) => s + (Number(p.amountDeposited) || 0), 0);
+
+    const activeList = state.platforms.filter((p) => !p.completed);
+    const completedList = state.platforms.filter((p) => p.completed);
+
+    let weightedRate = 0;
+    if (depositsTotal > 0) {
+      weightedRate = state.platforms.reduce((s, p) => s + ((Number(p.amountDeposited) || 0) * (Number(p.annualRate) || 0)), 0) / depositsTotal;
+    } else if (state.platforms.length > 0) {
+      weightedRate = state.platforms.reduce((s, p) => s + (Number(p.annualRate) || 0), 0) / state.platforms.length;
+    }
+
+    const topPlat = [...state.platforms].sort((a, b) => b.annualRate - a.annualRate)[0];
+
+    $('kpiHoldingsTotal').textContent = formatMoney(holdingsTotal);
+    $('kpiHoldingsCount').textContent = `${state.holdings.length} ${state.holdings.length === 1 ? 'entry' : 'entries'}`;
+    $('kpiDepositsTotal').textContent = formatMoney(depositsTotal);
+    $('kpiDepositsCount').textContent = `${state.platforms.length} ${state.platforms.length === 1 ? 'platform' : 'platforms'}`;
+    $('kpiWeightedRate').textContent = `${weightedRate.toFixed(2)}%`;
+    $('kpiTopRate').textContent = topPlat ? `Top: ${topPlat.name} (${topPlat.annualRate.toFixed(2)}%)` : 'Top: —';
+    $('kpiCompletedCount').textContent = String(completedList.length);
+    $('kpiActiveCount').textContent = `${activeList.length} active`;
+  }
+
+  function renderHoldingsAllocation(holdingsTotal) {
+    const panel = $('allocationPanel');
+    if (!state.holdings.length || holdingsTotal <= 0) {
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.classList.remove('hidden');
+
+    const totalsByCat = {};
+    state.holdings.forEach((h) => {
+      if (h.amount > 0) {
+        totalsByCat[h.category] = (totalsByCat[h.category] || 0) + h.amount;
+      }
+    });
+
+    const items = Object.entries(totalsByCat)
+      .map(([category, amount]) => ({ category, amount }))
+      .sort((a, b) => b.amount - a.amount);
+
+    $('allocationSummary').textContent = `${items.length} ${items.length === 1 ? 'category' : 'categories'}`;
+    $('allocationBar').innerHTML = items.map((it) => {
+      const pct = Math.max(2, (it.amount / holdingsTotal) * 100);
+      const st = CATEGORY_STYLES[it.category] || CATEGORY_STYLES.Other;
+      return `<div style="width:${pct.toFixed(2)}%;background:${st.color}" title="${esc(it.category)}: ${formatMoney(it.amount)}"></div>`;
+    }).join('');
+
+    $('allocationLegend').innerHTML = items.map((it) => {
+      const pct = ((it.amount / holdingsTotal) * 100).toFixed(1);
+      const st = CATEGORY_STYLES[it.category] || CATEGORY_STYLES.Other;
+      return `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+        <span class="w-2.5 h-2.5 rounded-xs" style="background:${st.color}"></span>
+        ${esc(it.category)} (${pct}%)
+      </span>`;
+    }).join('');
+  }
+
+  function renderHoldingsSection() {
+    const holdingsTotal = state.holdings.reduce((s, h) => s + (Number(h.amount) || 0), 0);
+    renderHoldingsAllocation(holdingsTotal);
+
+    $('holdingsBadgeCount').textContent = `${state.holdings.length} ${state.holdings.length === 1 ? 'Holding' : 'Holdings'}`;
+    const grid = $('holdingsCardsGrid');
+    const empty = $('holdingsEmptyState');
+
+    if (!state.holdings.length) {
+      grid.innerHTML = '';
+      empty.classList.remove('hidden');
+    } else {
+      empty.classList.add('hidden');
+      grid.innerHTML = state.holdings.map((h) => {
+        const st = CATEGORY_STYLES[h.category] || CATEGORY_STYLES.Other;
+        const share = holdingsTotal > 0 ? ((h.amount / holdingsTotal) * 100).toFixed(1) : '0.0';
+        return `
+          <article class="rounded-2xl border border-slate-200 p-4 bg-white shadow-2xs flex flex-col justify-between gap-3" style="border-left:5px solid ${st.color}">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="font-extrabold text-slate-900 text-base">${esc(h.institution)}</h3>
+                  <div class="flex items-center gap-2 flex-wrap mt-1">
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background:${st.bg};color:${st.color}">${esc(h.category)}</span>
+                    ${h.name ? `<span class="text-xs text-slate-500 font-medium">${esc(h.name)}</span>` : ''}
+                  </div>
+                </div>
+                <span class="lock-pill px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">🔒 Locked</span>
+              </div>
+              ${h.notes ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-3 py-1.5 mt-2.5">${esc(h.notes)}</p>` : ''}
+            </div>
+
+            <div>
+              <div class="my-2">
+                <div class="holding-amount-display text-2xl font-black text-slate-900 cursor-pointer select-none inline-block px-1.5 py-0.5 -ml-1.5 rounded-lg hover:bg-slate-100"
+                     data-id="${esc(h.id)}" title="Double-click to unlock and edit">
+                  ${formatMoney(h.amount)}
+                </div>
+                <input type="text" inputmode="decimal" autocomplete="off"
+                       class="holding-amount-input comma-input hidden w-full max-w-[230px] px-3 py-1.5 text-lg font-extrabold border-2 border-indigo-600 rounded-xl bg-slate-50 focus:outline-none"
+                       data-id="${esc(h.id)}" value="${formatCommaString(h.amount)}">
+              </div>
+
+              <div class="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-100 pt-2">
+                <span>Updated: ${formatDateTime(h.updatedAt)}</span>
+                <span>${share}% of holdings</span>
+              </div>
+
+              <div class="flex items-center gap-1.5 flex-wrap mt-3">
+                <button type="button" data-unlock-id="${esc(h.id)}"
+                        class="unlock-amount-btn px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                  Edit amount
+                </button>
+                <button type="button" data-save-amt-id="${esc(h.id)}"
+                        class="save-amount-btn hidden px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+                  Save
+                </button>
+                <button type="button" data-cancel-amt-id="${esc(h.id)}"
+                        class="cancel-amount-btn hidden px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                  Cancel
+                </button>
+                <button type="button" data-edit-holding-id="${esc(h.id)}"
+                        class="edit-holding-btn px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+                  Edit details
+                </button>
+                <button type="button" data-del-holding-id="${esc(h.id)}"
+                        class="del-holding-btn px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer">
+                  Delete
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.comma-input').forEach(attachLiveCommaInput);
+    }
+
+    const tbody = $('historyTableBody');
+    const histEmpty = $('historyEmptyState');
+    if (!state.history.length) {
+      tbody.innerHTML = '';
+      histEmpty.classList.remove('hidden');
+    } else {
+      histEmpty.classList.add('hidden');
+      tbody.innerHTML = state.history.map((tx) => {
+        const lower = (tx.activity || '').toLowerCase();
+        const badgeCls = lower.includes('add')
+          ? 'bg-emerald-100 text-emerald-800'
+          : lower.includes('del')
+            ? 'bg-rose-100 text-rose-800'
+            : 'bg-indigo-100 text-indigo-800';
+        return `
+          <tr>
+            <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-500">${esc(formatDateTime(tx.date))}</td>
+            <td class="py-3 px-4 font-bold text-slate-800">${esc(tx.label)}</td>
+            <td class="py-3 px-4 whitespace-nowrap"><span class="px-2 py-0.5 rounded-md text-xs font-bold ${badgeCls}">${esc(tx.activity)}</span></td>
+            <td class="py-3 px-4 whitespace-nowrap text-slate-600">${tx.prevValue == null ? '—' : esc(formatMoney(tx.prevValue))}</td>
+            <td class="py-3 px-4 whitespace-nowrap font-bold text-slate-900">${tx.newValue == null ? '—' : esc(formatMoney(tx.newValue))}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  function renderDepositsSection() {
+    const active = getRankedActivePlatforms();
+    const completed = getCompletedPlatforms();
+
+    $('activePlatformsBadge').textContent = String(state.platforms.filter((p) => !p.completed).length);
+    $('completedPlatformsBadge').textContent = String(completed.length);
+
+    const activeBody = $('activePlatformsBody');
+    const activeEmpty = $('activePlatformsEmpty');
+    if (!active.length) {
+      activeBody.innerHTML = '';
+      activeEmpty.classList.remove('hidden');
+    } else {
+      activeEmpty.classList.add('hidden');
+      activeBody.innerHTML = active.map((p, i) => {
+        const rank = i + 1;
+        const pct = Math.min(100, Math.max(0, (p.amountDeposited / p.targetAmount) * 100));
+        const rem = Math.max(0, p.targetAmount - p.amountDeposited);
+        const rankCls = rank === 1
+          ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
+          : 'bg-slate-100 text-slate-700';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-4 pl-6 pr-3 whitespace-nowrap">
+              <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs font-extrabold ${rankCls}">#${rank}</span>
+            </td>
+            <td class="py-4 px-4">
+              <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full shrink-0" style="background:${esc(p.color)}"></span>
+                <div>
+                  <div class="font-bold text-slate-900">${esc(p.name)}</div>
+                  <div class="text-[11px] text-slate-400">Target: ${esc(formatMoney(p.targetAmount))}</div>
+                </div>
+              </div>
+            </td>
+            <td class="py-4 px-4 whitespace-nowrap">
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-extrabold text-xs sm:text-sm border border-emerald-200/70">
+                ${Number(p.annualRate).toFixed(2)}% p.a.
+              </span>
+            </td>
+            <td class="py-4 px-4">
+              <div class="max-w-xs">
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span class="text-slate-900">${esc(formatMoney(p.amountDeposited))}</span>
+                  <span class="text-indigo-600">${pct.toFixed(1)}%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full transition-all" style="width:${pct}%;background:${esc(p.color)}"></div>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-1">${esc(formatMoney(rem))} remaining</div>
+              </div>
+            </td>
+            <td class="py-4 pl-4 pr-6 whitespace-nowrap text-right">
+              <div class="inline-flex items-center gap-1.5">
+                <button type="button" data-topup-id="${esc(p.id)}"
+                        class="topup-plat-btn px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold border border-emerald-200/80 cursor-pointer">
+                  + Top up
+                </button>
+                <button type="button" data-edit-plat-id="${esc(p.id)}"
+                        class="edit-plat-btn p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer" title="Edit platform">
+                  <i class="fa-solid fa-pen-to-square"></i>
+                </button>
+                <button type="button" data-del-plat-id="${esc(p.id)}"
+                        class="del-plat-btn p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" title="Delete platform">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const compBody = $('completedPlatformsBody');
+    const compEmpty = $('completedPlatformsEmpty');
+    if (!completed.length) {
+      compBody.innerHTML = '';
+      compEmpty.classList.remove('hidden');
+    } else {
+      compEmpty.classList.add('hidden');
+      compBody.innerHTML = completed.map((p, i) => `
+        <tr class="hover:bg-emerald-50/30 transition">
+          <td class="py-4 pl-6 pr-3 whitespace-nowrap">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">${i + 1}</span>
+          </td>
+          <td class="py-4 px-4">
+            <div class="font-bold text-slate-900">${esc(p.name)}</div>
+            <div class="text-[11px] font-semibold text-emerald-600">Target ${esc(formatMoney(p.targetAmount))} reached</div>
+          </td>
+          <td class="py-4 px-4 whitespace-nowrap font-bold text-slate-800">${Number(p.annualRate).toFixed(2)}%</td>
+          <td class="py-4 px-4 whitespace-nowrap font-extrabold text-emerald-700">${esc(formatMoney(p.amountDeposited))}</td>
+          <td class="py-4 px-4 whitespace-nowrap text-xs text-slate-500">${esc(formatDateOnly(p.completedAt))}</td>
+          <td class="py-4 pl-4 pr-6 whitespace-nowrap text-right">
+            <div class="inline-flex items-center gap-1">
+              <button type="button" data-edit-plat-id="${esc(p.id)}"
+                      class="edit-plat-btn p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer" title="Edit platform">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+              <button type="button" data-del-plat-id="${esc(p.id)}"
+                      class="del-plat-btn p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" title="Delete platform">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  function renderAll() {
+    renderKPIs();
+    renderHoldingsSection();
+    renderDepositsSection();
+  }
+
+  // =========================================================================
+  // 7. MODALS, HOLDINGS CRUD & DEPOSIT PLATFORM CRUD
+  // =========================================================================
+  function openConfirm(title, message, okLabel, onOk) {
+    $('confirmModalTitle').textContent = title;
+    $('confirmModalMessage').textContent = message;
+    $('confirmOkBtn').textContent = okLabel || 'Confirm';
+    pendingConfirmCallback = onOk;
+    $('confirmModal').classList.remove('hidden');
+    $('confirmModal').classList.add('flex');
+  }
+
+  function closeConfirm() {
+    pendingConfirmCallback = null;
+    $('confirmModal').classList.add('hidden');
+    $('confirmModal').classList.remove('flex');
+  }
+
+  $('confirmCancelBtn').onclick = closeConfirm;
+  $('confirmOkBtn').onclick = () => {
+    const fn = pendingConfirmCallback;
+    closeConfirm();
+    if (typeof fn === 'function') fn();
+  };
+
+  function openHoldingForm(holding = null) {
+    $('holdingFormPanel').classList.remove('hidden');
+    if (holding) {
+      $('holdingFormTitle').textContent = 'Edit Holding Details';
+      $('editingHoldingId').value = holding.id;
+      $('holdingInstitution').value = holding.institution;
+      $('holdingName').value = holding.name;
+      $('holdingCategory').value = holding.category;
+      $('holdingAmountInput').value = formatCommaString(holding.amount);
+      $('holdingNotes').value = holding.notes;
+    } else {
+      $('holdingFormTitle').textContent = 'Add Portfolio Holding';
+      $('editingHoldingId').value = '';
+      $('holdingForm').reset();
+      $('holdingAmountInput').value = '';
+    }
+    $('holdingInstitution').focus();
+  }
+
+  function closeHoldingForm() {
+    $('holdingFormPanel').classList.add('hidden');
+    $('editingHoldingId').value = '';
+    $('holdingForm').reset();
+  }
+
+  $('openAddHoldingBtn').onclick = () => openHoldingForm(null);
+  $('closeHoldingFormBtn').onclick = closeHoldingForm;
+  $('cancelHoldingFormBtn').onclick = closeHoldingForm;
+
+  $('holdingForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const editId = $('editingHoldingId').value.trim();
+    const institution = $('holdingInstitution').value.trim();
+    const name = $('holdingName').value.trim();
+    const category = $('holdingCategory').value;
+    const amount = parseNumberInput($('holdingAmountInput').value);
+    const notes = $('holdingNotes').value.trim();
+
+    if (!institution || !Number.isFinite(amount) || amount < 0) {
+      showToast('Enter a valid institution and non-negative amount.', 'error');
+      return;
+    }
+
+    if (editId) {
+      const target = state.holdings.find((h) => h.id === editId);
+      if (target) {
+        const prevAmt = target.amount;
+        target.institution = institution;
+        target.name = name;
+        target.category = category;
+        target.amount = amount;
+        target.notes = notes;
+        target.updatedAt = nowIso();
+        logHoldingActivity(target, prevAmt !== amount ? 'Value & details updated' : 'Details updated', prevAmt, amount);
+        showToast('Holding updated locally.', 'success');
+      }
+    } else {
+      const duplicate = state.holdings.find(
+        (h) => h.institution.toLowerCase() === institution.toLowerCase() && h.name.toLowerCase() === name.toLowerCase()
+      );
+      if (duplicate) {
+        const prevAmt = duplicate.amount;
+        duplicate.category = category;
+        duplicate.amount = amount;
+        duplicate.notes = notes || duplicate.notes;
+        duplicate.updatedAt = nowIso();
+        logHoldingActivity(duplicate, 'Value updated', prevAmt, amount);
+        showToast('Matching holding updated locally.', 'success');
+      } else {
+        const created = {
+          id: makeId('hold'),
+          institution,
+          name,
+          category,
+          amount,
+          notes,
+          updatedAt: nowIso()
+        };
+        state.holdings.push(created);
+        logHoldingActivity(created, 'Added holding', null, amount);
+        showToast('New holding added locally.', 'success');
+      }
+    }
+
+    closeHoldingForm();
+    renderAll();
+    persistLocalOnly();
+  });
+
+  $('holdingsCardsGrid').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    const amtDisplay = e.target.closest('.holding-amount-display');
+
+    if (amtDisplay) {
+      const article = amtDisplay.closest('article');
+      toggleHoldingRowEdit(article, true);
+      return;
+    }
+    if (!btn) return;
+    const article = btn.closest('article');
+
+    if (btn.dataset.unlockId) {
+      toggleHoldingRowEdit(article, true);
+    } else if (btn.dataset.cancelAmtId) {
+      renderHoldingsSection();
+    } else if (btn.dataset.saveAmtId) {
+      const id = btn.dataset.saveAmtId;
+      const input = article.querySelector('.holding-amount-input');
+      const nextVal = parseNumberInput(input.value);
+      if (!Number.isFinite(nextVal) || nextVal < 0) {
+        showToast('Enter a valid amount of 0 or more.', 'error');
+        return;
+      }
+      const target = state.holdings.find((h) => h.id === id);
+      if (!target) return;
+      const prevVal = target.amount;
+      if (prevVal !== nextVal) {
+        target.amount = nextVal;
+        target.updatedAt = nowIso();
+        logHoldingActivity(target, 'Value updated', prevVal, nextVal);
+        renderAll();
+        persistLocalOnly();
+        showToast('Holding balance updated locally & locked.', 'success');
+      } else {
+        renderHoldingsSection();
+        showToast('No change made.', 'info');
+      }
+    } else if (btn.dataset.editHoldingId) {
+      const found = state.holdings.find((h) => h.id === btn.dataset.editHoldingId);
+      if (found) openHoldingForm(found);
+    } else if (btn.dataset.delHoldingId) {
+      const id = btn.dataset.delHoldingId;
+      const found = state.holdings.find((h) => h.id === id);
+      if (!found) return;
+      openConfirm(
+        'Delete Holding',
+        `Remove "${found.institution}${found.name ? ' — ' + found.name : ''}" from your holdings?`,
+        'Delete',
+        () => {
+          state.holdings = state.holdings.filter((h) => h.id !== id);
+          logHoldingActivity(found, 'Deleted holding', found.amount, 0);
+          renderAll();
+          persistLocalOnly();
+          showToast('Holding deleted locally.', 'info');
+        }
+      );
+    }
+  });
+
+  $('holdingsCardsGrid').addEventListener('keydown', (e) => {
+    const input = e.target.closest('.holding-amount-input');
+    if (!input) return;
+    const article = input.closest('article');
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      article.querySelector('.save-amount-btn')?.click();
+    } else if (e.key === 'Escape') {
+      renderHoldingsSection();
+    }
+  });
+
+  function toggleHoldingRowEdit(article, unlock) {
+    if (!article) return;
+    const disp = article.querySelector('.holding-amount-display');
+    const inp = article.querySelector('.holding-amount-input');
+    const lockPill = article.querySelector('.lock-pill');
+    const unlockBtn = article.querySelector('.unlock-amount-btn');
+    const saveBtn = article.querySelector('.save-amount-btn');
+    const cancelBtn = article.querySelector('.cancel-amount-btn');
+
+    if (unlock) {
+      disp.classList.add('hidden');
+      inp.classList.remove('hidden');
+      lockPill.textContent = '🔓 Unlocked';
+      lockPill.className = 'lock-pill px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
+      unlockBtn.classList.add('hidden');
+      saveBtn.classList.remove('hidden');
+      cancelBtn.classList.remove('hidden');
+      inp.focus();
+      inp.select();
+    }
+  }
+
+  $('clearHistoryBtn').onclick = () => {
+    if (!state.history.length) {
+      showToast('History is already empty.', 'info');
+      return;
+    }
+    openConfirm('Clear Transaction History', 'Clear all recorded holding transactions? Active holdings stay intact.', 'Clear', () => {
+      state.history = [];
+      renderHoldingsSection();
+      persistLocalOnly();
+      showToast('Transaction history cleared locally.', 'info');
+    });
+  };
+
+  function openPlatformModal(platform = null) {
+    if (platform) {
+      $('platformModalTitle').textContent = 'Edit Deposit Platform';
+      $('platformId').value = platform.id;
+      $('platformName').value = platform.name;
+      $('platformAnnualRate').value = platform.annualRate;
+      $('platformColor').value = platform.color || '#4f46e5';
+      $('platformDepositedInput').value = formatCommaString(platform.amountDeposited);
+      $('platformTargetInput').value = formatCommaString(platform.targetAmount);
+    } else {
+      $('platformModalTitle').textContent = 'Add Deposit Platform';
+      $('platformId').value = '';
+      $('platformForm').reset();
+      $('platformColor').value = '#4f46e5';
+      $('platformDepositedInput').value = '';
+      $('platformTargetInput').value = '';
+    }
+    $('platformModal').classList.remove('hidden');
+    $('platformModal').classList.add('flex');
+    $('platformName').focus();
+  }
+
+  function closePlatformModal() {
+    $('platformModal').classList.add('hidden');
+    $('platformModal').classList.remove('flex');
+  }
+
+  $('openAddPlatformBtn').onclick = () => openPlatformModal(null);
+  $('closePlatformModalBtn').onclick = closePlatformModal;
+  $('cancelPlatformModalBtn').onclick = closePlatformModal;
+
+  $('platformForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = $('platformId').value.trim();
+    const name = $('platformName').value.trim();
+    const annualRate = Number($('platformAnnualRate').value);
+    const color = $('platformColor').value;
+    const amountDeposited = parseNumberInput($('platformDepositedInput').value);
+    const targetAmount = parseNumberInput($('platformTargetInput').value);
+
+    if (!name || !Number.isFinite(annualRate) || annualRate < 0 || !Number.isFinite(amountDeposited) || amountDeposited < 0 || !Number.isFinite(targetAmount) || targetAmount <= 0) {
+      showToast('Enter valid platform name, rate, deposit, and target (> 0).', 'error');
+      return;
+    }
+
+    if (id) {
+      const idx = state.platforms.findIndex((p) => p.id === id);
+      if (idx !== -1) {
+        state.platforms[idx] = {
+          ...state.platforms[idx],
+          name,
+          annualRate,
+          color,
+          amountDeposited,
+          targetAmount,
+          updatedAt: nowIso()
+        };
+        showToast(`Updated "${name}" locally.`, 'success');
+      }
+    } else {
+      state.platforms.push({
+        id: makeId('plat'),
+        name,
+        annualRate,
+        color,
+        amountDeposited,
+        targetAmount,
+        completed: false,
+        completedAt: null,
+        updatedAt: nowIso()
+      });
+      showToast(`Added "${name}" (${annualRate.toFixed(2)}% p.a.) locally.`, 'success');
+    }
+
+    enforceCompletionRules(true);
+    closePlatformModal();
+    renderAll();
+    persistLocalOnly();
+  });
+
+  function openTopupModal(platformId) {
+    const plat = state.platforms.find((p) => p.id === platformId);
+    if (!plat) return;
+    const rem = Math.max(0, plat.targetAmount - plat.amountDeposited);
+    $('topupPlatformId').value = plat.id;
+    $('topupPlatformName').textContent = `${plat.name} (${plat.annualRate.toFixed(2)}% p.a.)`;
+    $('topupRemainingText').textContent = `Current: ${formatMoney(plat.amountDeposited)} · Remaining: ${formatMoney(rem)}`;
+    $('topupAmountInput').value = '';
+    $('topupModal').classList.remove('hidden');
+    $('topupModal').classList.add('flex');
+    $('topupAmountInput').focus();
+  }
+
+  function closeTopupModal() {
+    $('topupModal').classList.add('hidden');
+    $('topupModal').classList.remove('flex');
+  }
+
+  $('closeTopupModalBtn').onclick = closeTopupModal;
+  $('cancelTopupModalBtn').onclick = closeTopupModal;
+
+  $('fillRemainingBtn').onclick = () => {
+    const plat = state.platforms.find((p) => p.id === $('topupPlatformId').value);
+    if (!plat) return;
+    const rem = Math.max(0, plat.targetAmount - plat.amountDeposited);
+    $('topupAmountInput').value = formatCommaString(rem.toFixed(2));
+  };
+
+  $('topupForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = $('topupPlatformId').value;
+    const addAmt = parseNumberInput($('topupAmountInput').value);
+    if (!Number.isFinite(addAmt) || addAmt <= 0) {
+      showToast('Enter a positive top-up amount.', 'error');
+      return;
+    }
+    const plat = state.platforms.find((p) => p.id === id);
+    if (!plat) return;
+    plat.amountDeposited += addAmt;
+    plat.updatedAt = nowIso();
+    enforceCompletionRules(true);
+    closeTopupModal();
+    renderAll();
+    persistLocalOnly();
+  });
+
+  function handleDepositActions(e) {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.topupId) {
+      openTopupModal(btn.dataset.topupId);
+    } else if (btn.dataset.editPlatId) {
+      const found = state.platforms.find((p) => p.id === btn.dataset.editPlatId);
+      if (found) openPlatformModal(found);
+    } else if (btn.dataset.delPlatId) {
+      const id = btn.dataset.delPlatId;
+      const found = state.platforms.find((p) => p.id === id);
+      if (!found) return;
+      openConfirm('Delete Deposit Platform', `Delete "${found.name}"?`, 'Delete', () => {
+        state.platforms = state.platforms.filter((p) => p.id !== id);
+        renderAll();
+        persistLocalOnly();
+        showToast(`Deleted "${found.name}" locally.`, 'info');
+      });
+    }
+  }
+
+  $('activePlatformsBody').addEventListener('click', handleDepositActions);
+  $('completedPlatformsBody').addEventListener('click', handleDepositActions);
+  $('platformSearchInput').addEventListener('input', renderDepositsSection);
+
+  // =========================================================================
+  // 8. JSON IMPORT / EXPORT & CUSTOM-COLOR PDF EXPORT (WITH EMOJI SUPPORT)
+  // =========================================================================
+  $('exportJsonBtn').onclick = () => {
+    try {
+      const payload = {
+        app: 'UnifiedPortfolioYieldRank',
+        version: 5,
+        exportedAt: nowIso(),
+        currency: state.currency,
+        pdfColor: state.pdfColor,
+        holdings: state.holdings,
+        history: state.history,
+        platforms: state.platforms,
+        updatedAt: state.updatedAt
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `portfolio-yieldrank-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('JSON backup exported.', 'success');
+    } catch (err) {
+      showToast(`Export failed: ${err.message}`, 'error');
+    }
+  };
+
+  $('importJsonInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const norm = normalizeState(parsed);
+      if (!norm) throw new Error('Unrecognized backup format.');
+      openConfirm(
+        'Wipe & Import JSON Backup',
+        `Wipe current local data and load ${norm.holdings.length} holding(s) and ${norm.platforms.length} deposit platform(s)? (Tap "Wipe & Push" afterward if you want to replace cloud data too.)`,
+        'Wipe & Import',
+        () => {
+          wipePreviousData(norm.currency, norm.pdfColor, state.activeTab);
+          state.holdings = norm.holdings;
+          state.history = norm.history;
+          state.platforms = norm.platforms;
+          state.updatedAt = norm.updatedAt || nowIso();
+          enforceCompletionRules(false);
+          syncControlsFromState();
+          renderAll();
+          persistLocalOnly();
+          showToast('Wiped previous data & imported JSON backup locally.', 'success');
+        }
+      );
+    } catch (err) {
+      showToast(`Import error: ${err.message}`, 'error');
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  function hexToRgb(hex) {
+    const clean = String(hex || '#4f46e5').replace('#', '');
+    const num = parseInt(clean, 16);
+    if (Number.isNaN(num)) return [79, 70, 229];
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+  }
+
+  const EMOJI_REGEX = /[\p{Extended_Pictographic}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+  function hasEmoji(text) {
+    return EMOJI_REGEX.test(String(text ?? ''));
+  }
+
+  /**
+   * Renders a short string containing emojis onto a high-DPI canvas so jsPDF / AutoTable
+   * displays color emojis (like 🏦) cleanly instead of dropping them.
+   * Returns { dataUrl, widthMm, heightMm }.
+   */
+  function renderEmojiTextToImage(text, { fontSizePt = 9, color = '#1e293b', bold = false, bgColor = null } = {}) {
+    const str = String(text ?? '');
+    const pxFontSize = Math.round(fontSizePt * 1.333 * 3); // 3x crispness
+    const padX = Math.round(pxFontSize * 0.18);
+    const padY = Math.round(pxFontSize * 0.25);
+    const fontSpec = `${bold ? '700' : '400'} ${pxFontSize}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",Inter,sans-serif`;
+
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    mCtx.font = fontSpec;
+    const measuredWidth = Math.max(pxFontSize, Math.ceil(mCtx.measureText(str).width));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = measuredWidth + padX * 2;
+    canvas.height = Math.round(pxFontSize * 1.35) + padY * 2;
+
+    const ctx = canvas.getContext('2d');
+    if (bgColor) {
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.font = fontSpec;
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(str, padX, canvas.height / 2 + 1);
+
+    const mmPerPx = 25.4 / 96 / 3;
+    return {
+      dataUrl: canvas.toDataURL('image/png'),
+      widthMm: canvas.width * mmPerPx,
+      heightMm: canvas.height * mmPerPx
+    };
+  }
+
+  $('exportPdfBtn').onclick = () => {
+    try {
+      if (!window.jspdf?.jsPDF) {
+        showToast('PDF generator library unavailable.', 'error');
+        return;
+      }
+      const { jsPDF } = window.jspdf;
+      const docPdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const rgb = hexToRgb(state.pdfColor);
+
+      docPdf.setFillColor(...rgb);
+      docPdf.rect(0, 0, 210, 32, 'F');
+      docPdf.setTextColor(255, 255, 255);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setFontSize(16);
+      docPdf.text('Portfolio & YieldRank Deposit Report', 14, 15);
+      docPdf.setFont('helvetica', 'normal');
+      docPdf.setFontSize(9);
+      docPdf.text(`Generated ${new Date().toLocaleString()} · Currency: ${state.currency}`, 14, 24);
+
+      const holdingsTotal = state.holdings.reduce((s, h) => s + h.amount, 0);
+      const depositsTotal = state.platforms.reduce((s, p) => s + p.amountDeposited, 0);
+
+      docPdf.setTextColor(30, 41, 59);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setFontSize(10);
+      docPdf.text(`Holdings Total: ${formatPdfMoney(holdingsTotal)}`, 14, 41);
+      docPdf.text(`Deposits Total: ${formatPdfMoney(depositsTotal)}`, 105, 41);
+
+      // Track emoji images per table cell so AutoTable draws crisp emojis automatically
+      const emojiCellImages = new Map();
+
+      function prepareCell(val, tableKey, rowIdx, colIdx, opts = {}) {
+        const str = String(val ?? '');
+        if (!hasEmoji(str)) return str;
+        const img = renderEmojiTextToImage(str, opts);
+        emojiCellImages.set(`${tableKey}:${rowIdx}:${colIdx}`, img);
+        return ''; // text slot reserved for emoji image
+      }
+
+      function drawEmojiCellsHook(tableKey) {
+        return (data) => {
+          if (data.section !== 'body') return;
+          const img = emojiCellImages.get(`${tableKey}:${data.row.index}:${data.column.index}`);
+          if (!img) return;
+          const maxW = Math.max(4, data.cell.width - 4);
+          const maxH = Math.max(3.5, data.cell.height - 2.5);
+          const scale = Math.min(maxW / img.widthMm, maxH / img.heightMm, 1);
+          const w = img.widthMm * scale;
+          const h = img.heightMm * scale;
+          const x = data.cell.x + 2;
+          const y = data.cell.y + (data.cell.height - h) / 2;
+          docPdf.addImage(img.dataUrl, 'PNG', x, y, w, h);
+        };
+      }
+
+      const holdingsBody = state.holdings.length
+        ? state.holdings.map((h, rIdx) => {
+            const label = h.institution + (h.name ? ` — ${h.name}` : '');
+            return [
+              prepareCell(label, 'holdings', rIdx, 0, { fontSizePt: 8.5, color: '#1e293b' }),
+              prepareCell(h.category, 'holdings', rIdx, 1, { fontSizePt: 8.5, color: '#1e293b' }),
+              formatPdfMoney(h.amount)
+            ];
+          })
+        : [['No holdings recorded', '—', '—']];
+
+      docPdf.autoTable({
+        startY: 46,
+        head: [['Institution / Account', 'Category', 'Value']],
+        body: holdingsBody,
+        headStyles: { fillColor: rgb, textColor: [255, 255, 255], fontSize: 9 },
+        bodyStyles: { fontSize: 8.5, minCellHeight: 6.5 },
+        didDrawCell: drawEmojiCellsHook('holdings')
+      });
+
+      const activeSorted = getRankedActivePlatforms();
+      const y2 = docPdf.lastAutoTable.finalY + 10;
+      docPdf.setTextColor(...rgb);
+      docPdf.setFontSize(11);
+      docPdf.text('Active Deposit Platforms (Ranked by Rate)', 14, y2);
+
+      const activeBody = activeSorted.length
+        ? activeSorted.map((p, idx) => [
+            `#${idx + 1}`,
+            prepareCell(p.name, 'active', idx, 1, { fontSizePt: 8.5, color: '#1e293b' }),
+            `${p.annualRate.toFixed(2)}%`,
+            formatPdfMoney(p.amountDeposited),
+            formatPdfMoney(p.targetAmount),
+            `${Math.min(100, (p.amountDeposited / p.targetAmount) * 100).toFixed(1)}%`
+          ])
+        : [['—', 'No active platforms', '—', '—', '—', '—']];
+
+      docPdf.autoTable({
+        startY: y2 + 3,
+        head: [['Rank', 'Platform', 'Rate', 'Deposited', 'Target', 'Progress']],
+        body: activeBody,
+        headStyles: { fillColor: rgb, textColor: [255, 255, 255], fontSize: 9 },
+        bodyStyles: { fontSize: 8.5, minCellHeight: 6.5 },
+        didDrawCell: drawEmojiCellsHook('active')
+      });
+
+      const completedSorted = getCompletedPlatforms();
+      const y3 = docPdf.lastAutoTable.finalY + 10;
+      docPdf.setTextColor(...rgb);
+      docPdf.setFontSize(11);
+      docPdf.text('Completed Deposit Platforms', 14, y3);
+
+      const completedBody = completedSorted.length
+        ? completedSorted.map((p, idx) => [
+            idx + 1,
+            prepareCell(p.name, 'completed', idx, 1, { fontSizePt: 8.5, color: '#1e293b' }),
+            `${p.annualRate.toFixed(2)}%`,
+            formatPdfMoney(p.amountDeposited),
+            formatDateOnly(p.completedAt)
+          ])
+        : [['—', 'No completed platforms yet', '—', '—', '—']];
+
+      docPdf.autoTable({
+        startY: y3 + 3,
+        head: [['S/N', 'Platform', 'Rate', 'Deposited', 'Completed On']],
+        body: completedBody,
+        headStyles: { fillColor: rgb, textColor: [255, 255, 255], fontSize: 9 },
+        bodyStyles: { fontSize: 8.5, minCellHeight: 6.5 },
+        didDrawCell: drawEmojiCellsHook('completed')
+      });
+
+      docPdf.save(`portfolio-yieldrank-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+      showToast('PDF report downloaded with emoji support.', 'success');
+    } catch (err) {
+      showToast(`PDF error: ${err.message}`, 'error');
+    }
+  };
+
+  // =========================================================================
+  // 9. TOASTS, TABS & BOOTSTRAP (Manual Only — No Background Listeners)
+  // =========================================================================
+  function showToast(message, type = 'info') {
+    const container = $('toastContainer');
+    const toast = document.createElement('div');
+    const cls = {
+      success: 'bg-slate-900 text-white border-l-4 border-emerald-400',
+      error: 'bg-slate-900 text-white border-l-4 border-rose-500',
+      warning: 'bg-slate-900 text-white border-l-4 border-amber-400',
+      info: 'bg-slate-900 text-white border-l-4 border-indigo-400'
+    }[type] || 'bg-slate-900 text-white border-l-4 border-indigo-400';
+
+    toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold pop-in ${cls}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transition = 'opacity 0.25s ease';
+      setTimeout(() => toast.remove(), 260);
+    }, 3400);
+  }
+
+  document.querySelectorAll('.nav-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeTab = btn.dataset.tab;
+      applyTabVisibility();
+      persistLocalOnly();
+    });
+  });
+
+  $('currencySelect').addEventListener('change', (e) => {
+    state.currency = e.target.value;
+    renderAll();
+    persistLocalOnly();
+  });
+
+  $('pdfColorInput').addEventListener('input', (e) => {
+    state.pdfColor = e.target.value;
+    persistLocalOnly();
+  });
+
+  $('toggleLogBtn').onclick = () => {
+    $('cloudLogPanel').classList.toggle('hidden');
+  };
+
+  $('clearLogBtn').onclick = () => {
+    $('cloudLogEntries').innerHTML = '';
+    clearErrorBanner();
+  };
+
+  $('reconnectBtn').onclick = async () => {
+    try {
+      await ensureFirestoreClient();
+      setCloudBadge('Client ready · manual sync', 'info', 'Firestore client initialized for manual wipe-and-push / wipe-and-pull');
+      showToast('Firestore client initialized in manual mode.', 'info');
+    } catch (err) {
+      reportCloudError('initClient', err);
+    }
+  };
+
+  $('pushCloudBtn').onclick = () => {
+    openConfirm(
+      'Wipe & Push to Cloud',
+      `Replace the cloud document at ${TRACKER_COLLECTION}/${SHARED_DOC_ID} with your current local data and verify on the server?`,
+      'Wipe & Push',
+      () => wipeAndPushToFirestore()
+    );
+  };
+
+  $('pullCloudBtn').onclick = () => {
+    openConfirm(
+      'Wipe Local & Pull Server',
+      `Wipe your current local holdings, history, and platforms, then replace them with a fresh server pull from ${TRACKER_COLLECTION}/${SHARED_DOC_ID}?`,
+      'Wipe & Pull',
+      () => wipeAndPullFromFirestore()
+    );
+  };
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    await loadInitialLocalState();
+    syncControlsFromState();
+    renderAll();
+    setCloudBadge('Offline-ready · cloud sync on demand', 'info', 'Local features use on-device storage. Firestore is loaded only when you request cloud sync.');
+  });
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(err => console.warn('PWA offline cache registration failed', err)));
+    }
+  </script>
+</body>
+</html>
